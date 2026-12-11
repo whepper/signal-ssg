@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+rust-version.workspace = true
 description = "CLI, configuration loading, and build orchestration for Signal SSG"
 readme = "README.md"
 homepage = "https://whepper.github.io/signal-ssg/"
