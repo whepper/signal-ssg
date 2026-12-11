@@ -1,10 +1,23 @@
 [package]
-name = "signal-markdown"
+name = "signal-ssg-markdown"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Markdown and front-matter parsing with owned derived representation for Signal SSG (Comrak boundary)"
+readme = "README.md"
+homepage = "https://whepper.github.io/signal-ssg/"
+documentation = "https://docs.rs/signal-ssg-markdown"
+keywords = ["markdown", "front-matter", "site-generator", "ssg", "static-site"]
+categories = ["parsing", "text-processing", "web-programming"]
+
+# Published under the signal-ssg-* name (see signal-ssg-core); the library
+# target name stays `signal_markdown`, so imports are unchanged.
+[package.metadata.docs.rs]
+toolchain = "stable"
+
+[lib]
+name = "signal_markdown"
 
 [dependencies]
 comrak = { workspace = true }

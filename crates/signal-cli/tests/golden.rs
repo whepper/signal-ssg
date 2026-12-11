@@ -40,7 +40,7 @@ fn collect(root: &Path, dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
 fn fixture_root() -> PathBuf {
     PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/minimal-site"
+        "/tests/fixtures/minimal-site"
     ))
 }
 
@@ -109,7 +109,7 @@ fn build_is_deterministic_across_runs() {
 fn sample_fixture_root() -> PathBuf {
     PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/sample-site"
+        "/tests/fixtures/sample-site"
     ))
 }
 

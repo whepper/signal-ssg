@@ -108,7 +108,7 @@ fn core_sources_do_not_use_filesystem_apis() {
 
 #[test]
 fn fixture_config_parses_through_core_types() {
-    const FIXTURE: &str = include_str!("../../../fixtures/minimal-site/signal.toml");
+    const FIXTURE: &str = include_str!("../../signal-cli/tests/fixtures/minimal-site/signal.toml");
     let cfg = SignalConfig::from_toml_str(FIXTURE).expect("fixture parses");
     assert_eq!(cfg.site.title, "Minimal Site");
 }

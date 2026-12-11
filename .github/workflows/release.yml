@@ -64,7 +64,7 @@ jobs:
 
       - name: Build Signal
         shell: bash
-        run: cargo build --release --locked --package signal-cli --bin signal --target "$TARGET"
+        run: cargo build --release --locked --package signal-ssg --bin signal --target "$TARGET"
 
       - name: Verify static musl binary
         if: matrix.target == 'x86_64-unknown-linux-musl'

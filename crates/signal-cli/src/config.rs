@@ -85,7 +85,7 @@ mod tests {
     fn loads_fixture_config_from_disk() {
         let fixture = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../fixtures/minimal-site/signal.toml"
+            "/tests/fixtures/minimal-site/signal.toml"
         );
         let path = Path::new(fixture);
         // The fixture is expected to exist. Missing fixture fails loudly so

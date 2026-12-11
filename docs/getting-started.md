@@ -4,23 +4,27 @@ This guide takes you from an empty directory to a generated Signal site.
 
 ## Install
 
-Build the CLI from this repository:
+Install Signal from crates.io (installs the `signal` binary):
+
+```sh
+cargo install signal-ssg
+```
+
+Or build the CLI from this repository:
 
 ```sh
 cargo build --release
 ```
 
-The resulting binary is:
-
-```text
-target/release/signal
-```
+The resulting binary is named `signal`: in `target/release/` for a repository
+build, or in `~/.cargo/bin/` for `cargo install`.
 
 ### Release binaries
 
-Push a tag such as `v1.2.1` to publish prebuilt binaries to the repository's
-[GitHub Releases page](https://github.com/whepper/signal-ssg/releases). The
-release workflow provides archives for:
+Push a tag such as `v1.2.2` to publish prebuilt binaries to the repository's
+[GitHub Releases page](https://github.com/whepper/signal-ssg/releases) and the
+`signal-ssg` crates to crates.io. See [Releasing](releasing.md) for the full
+release procedure. The release workflow provides archives for:
 
 - Linux glibc: `x86_64-unknown-linux-gnu`
 - Linux static/musl: `x86_64-unknown-linux-musl` (for Cloudflare Pages and older Ubuntu environments)

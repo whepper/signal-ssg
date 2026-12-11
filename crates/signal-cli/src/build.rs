@@ -3532,7 +3532,7 @@ mod tests {
         // output — across HTML, generated non-HTML, and static kinds.
         let root = PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../fixtures/sample-site"
+            "/tests/fixtures/sample-site"
         ));
         let out = tempfile::tempdir().expect("tempdir");
         let summary = build_site_from_disk(&root, out.path()).expect("builds");

@@ -1,10 +1,27 @@
 [package]
-name = "signal-core"
+name = "signal-ssg-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Canonical immutable site model, identities, queries, and core diagnostics for Signal SSG"
+readme = "README.md"
+homepage = "https://whepper.github.io/signal-ssg/"
+documentation = "https://docs.rs/signal-ssg-core"
+keywords = ["site-generator", "ssg", "site-model", "content-model", "static-site"]
+categories = ["web-programming"]
+
+# Published as `signal-ssg-core` because the plain `signal-core` name is
+# already taken on crates.io by an unrelated project. The library target
+# name stays `signal_core`, so `use signal_core::...` is unchanged.
+# Repository-only invariant tests are not shipped in the crate.
+exclude = ["tests/"]
+
+[package.metadata.docs.rs]
+toolchain = "stable"
+
+[lib]
+name = "signal_core"
 
 [dependencies]
 serde = { workspace = true }
