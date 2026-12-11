@@ -199,10 +199,7 @@ pub(crate) fn watch_roots_for(
 /// own: artifacts, `.signal/manifest.json`, transient manifest temps, and
 /// alias-validation probes). Everything else under a watch root does.
 pub(crate) fn event_should_trigger(out_canonical: &Path, event_path: &Path) -> bool {
-    if event_path == out_canonical || event_path.starts_with(out_canonical) {
-        return false;
-    }
-    true
+    !(event_path == out_canonical || event_path.starts_with(out_canonical))
 }
 
 /// Outcome of one rebuild plus whether an HTTP server is already running.
