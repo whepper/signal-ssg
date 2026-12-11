@@ -10,7 +10,7 @@ Generator abstractions and projections for [Signal](https://whepper.github.io/si
 
 ```toml
 [dependencies]
-signal-ssg-generators = "1.2.2"
+signal-ssg-generators = "1.2.3"
 ```
 
 ## Learn more

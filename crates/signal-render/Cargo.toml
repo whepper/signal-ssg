@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+rust-version.workspace = true
 description = "Renderer abstraction and MiniJinja implementation for Signal SSG"
 readme = "README.md"
 homepage = "https://whepper.github.io/signal-ssg/"

@@ -10,7 +10,7 @@ Renderer abstraction and MiniJinja implementation for [Signal](https://whepper.g
 
 ```toml
 [dependencies]
-signal-ssg-render = "1.2.2"
+signal-ssg-render = "1.2.3"
 ```
 
 ## Learn more

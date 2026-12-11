@@ -9,7 +9,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "1.2.2"
+version = "1.2.3"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/whepper/signal-ssg"
@@ -39,7 +39,7 @@ notify = "6"
 # below) so member manifests and `use signal_*` paths stay unchanged,
 # while `package =` carries the names actually published to crates.io.
 # The plain `signal-core` name belongs to an unrelated crates.io crate.
-signal-core = { path = "crates/signal-core", version = "1.2.2", package = "signal-ssg-core" }
-signal-markdown = { path = "crates/signal-markdown", version = "1.2.2", package = "signal-ssg-markdown" }
-signal-render = { path = "crates/signal-render", version = "1.2.2", package = "signal-ssg-render" }
-signal-generators = { path = "crates/signal-generators", version = "1.2.2", package = "signal-ssg-generators" }
+signal-core = { path = "crates/signal-core", version = "1.2.3", package = "signal-ssg-core" }
+signal-markdown = { path = "crates/signal-markdown", version = "1.2.3", package = "signal-ssg-markdown" }
+signal-render = { path = "crates/signal-render", version = "1.2.3", package = "signal-ssg-render" }
+signal-generators = { path = "crates/signal-generators", version = "1.2.3", package = "signal-ssg-generators" }
