@@ -1,10 +1,23 @@
 [package]
-name = "signal-generators"
+name = "signal-ssg-generators"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Generator abstractions and projections for Signal SSG"
+readme = "README.md"
+homepage = "https://whepper.github.io/signal-ssg/"
+documentation = "https://docs.rs/signal-ssg-generators"
+keywords = ["rss", "sitemap", "site-generator", "ssg", "static-site"]
+categories = ["web-programming"]
+
+# Published under the signal-ssg-* name (see signal-ssg-core); the library
+# target name stays `signal_generators`, so imports are unchanged.
+[package.metadata.docs.rs]
+toolchain = "stable"
+
+[lib]
+name = "signal_generators"
 
 [dependencies]
 signal-core = { workspace = true }

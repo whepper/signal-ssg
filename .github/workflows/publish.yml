@@ -1,0 +1,417 @@
+name: publish
+
+# Tag-triggered crates.io publication via crates.io Trusted Publishing (OIDC).
+#
+# Security model:
+# - No long-lived CARGO_REGISTRY_TOKEN secret exists. The publish job exchanges
+#   a short-lived GitHub OIDC ID token for a ~30-minute crates.io token via
+#   rust-lang/crates-io-auth-action, and the token is revoked when the job ends.
+# - The publish job runs only after the `validate` job (same tag, same source)
+#   passes the release validation suite (format, build, clippy, tests, package).
+# - Least privilege: the publish job holds exactly `contents: read` and
+#   `id-token: write`; every other job is `contents: read` only.
+# - The job targets the GitHub environment `crates-io`, which must match the
+#   environment name in the crates.io Trusted Publisher entry for each crate.
+#
+# Manual one-time setup (repository owner, crates.io web UI, per crate).
+# A crate must be published once by hand (local `cargo publish` with a crates.io
+# API token) before a Trusted Publisher can be configured for it; see
+# docs/releasing.md for the full first-release procedure. For each of
+# signal-ssg-core, signal-ssg-markdown, signal-ssg-render,
+# signal-ssg-generators, and signal-ssg -> Settings -> Trusted Publishing:
+#   Provider:          GitHub Actions
+#   Repository owner:  whepper
+#   Repository name:   signal-ssg
+#   Workflow filename: publish.yml
+#   Environment name:  crates-io
+#
+# Publication order is load-bearing: signal-ssg-markdown, signal-ssg-render,
+# and signal-ssg-generators require `signal-ssg-core = "<version>"` from the
+# registry, and signal-ssg requires all four, so crates publish in dependency
+# order and the job waits for each new version to appear in the Cargo sparse
+# index (what Cargo actually resolves against) before publishing a dependent.
+# A dependent guard revalidates its dependencies (visible, not yanked,
+# checksum byte-identical to this tag) before deciding its own disposition.
+#
+# Recovery model (safe to re-run after partial success):
+# - Each crate's publication state is probed independently against the
+#   crates.io version API. A crate is skipped for publishing only when its
+#   expected version exists, is not yanked, and the published artifact is
+#   byte-identical to the locally packaged tag artifact (SHA-256 .crate
+#   checksum equality; cargo packaging is deterministic for the same tag
+#   commit). Crates that are not yet published continue in dependency order.
+# - An unexpected state never silently counts as success: a version that
+#   exists with different content, a yanked release, a crates.io API error,
+#   or a dependent present without its dependencies all fail the release
+#   with an explicit message before any publish attempt.
+# - The publish job re-probes before each `cargo publish` (fresh checksum
+#   comparison), so "re-run failed jobs" and full workflow re-runs on the same
+#   tag are idempotent, and a version appearing between validate and publish
+#   cannot be silently skipped or double-published.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  validate:
+    name: Release validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # dtolnay/rust-toolchain stable
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Verify tag matches workspace version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          python3 - "$tag" <<'PY'
+          import pathlib, re, sys
+
+          tag = sys.argv[1]
+          text = pathlib.Path("Cargo.toml").read_text()
+          errors = []
+
+          workspace = re.search(r"\[workspace\.package\]\nversion = \"([^\"]+)\"", text)
+          if not workspace:
+              errors.append("no [workspace.package] version found in Cargo.toml")
+          elif workspace.group(1) != tag:
+              errors.append(f"workspace version {workspace.group(1)} != tag v{tag}")
+
+          for name, version in re.findall(
+              r'^(signal-[a-z-]+) = \{ path = "[^"]+", version = "([^"]+)"', text, re.M
+          ):
+              if version != tag:
+                  errors.append(f"internal dependency {name} version {version} != tag v{tag}")
+
+          if errors:
+              for error in errors:
+                  print(f"error: {error}", file=sys.stderr)
+              sys.exit(1)
+          print(f"tag v{tag} matches workspace and internal dependency versions")
+          PY
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Build workspace
+        run: cargo build --locked --workspace
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      - name: Test workspace
+        run: cargo test --locked --workspace
+
+      # Publication-state classification, in dependency order. state is
+      # "unpublished" (will be published) or "published" (already on
+      # crates.io, byte-identical to this tag, not yanked -> will be
+      # skipped). Any other observation fails the job before the publish
+      # job can run. A dependent is fully packaged (verification build
+      # resolves its dependencies from crates.io) only once those
+      # dependencies are classified "published"; before that only the
+      # contents listing (`--list`) is possible, mirroring the publish
+      # job, whose `cargo publish` performs the isolated verification
+      # build after the dependency is visible in the sparse index.
+      - name: Classify crates.io publication states
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          ua='User-Agent: signal-release (GitHub Actions; https://github.com/whepper/signal-ssg)'
+          declare -A states
+
+          # classify <crate>: sets states[$crate]; requires the local
+          # .crate artifact to exist whenever the version is published.
+          classify() {
+            local crate="$1" status
+            status=$(curl -sS -o "/tmp/state-${crate}.json" -w '%{http_code}' \
+              -H "${ua}" "https://crates.io/api/v1/crates/${crate}/${version}") || status="network-error"
+            case "${status}" in
+              404)
+                printf '%s %s: not on crates.io -> will publish\n' "${crate}" "${version}"
+                states["${crate}"]="unpublished"
+                ;;
+              200)
+                local yanked remote_sum local_sum
+                yanked=$(jq -r '.version.yanked | tostring' "/tmp/state-${crate}.json")
+                remote_sum=$(jq -r '.version.checksum // "unknown"' "/tmp/state-${crate}.json")
+                local_sum=$(sha256sum "target/package/${crate}-${version}.crate" | awk '{print $1}')
+                if [ "${yanked}" != "false" ]; then
+                  printf 'error: %s %s exists on crates.io with unexpected yanked state (%s); yanked versions are immutable and cannot be re-published\n' "${crate}" "${version}" "${yanked}" >&2
+                  exit 1
+                fi
+                if [ "${remote_sum}" != "${local_sum}" ]; then
+                  printf 'error: %s %s already exists on crates.io with DIFFERENT content than this tag\n' "${crate}" "${version}" >&2
+                  printf '  published .crate sha256: %s\n' "${remote_sum}" >&2
+                  printf '  tagged .crate sha256:    %s\n' "${local_sum}" >&2
+                  printf '  refusing both publish and skip; investigate the existing release before re-running\n' >&2
+                  exit 1
+                fi
+                printf '%s %s: already published, byte-identical (sha256 %s) -> will skip\n' "${crate}" "${version}" "${local_sum}"
+                states["${crate}"]="published"
+                ;;
+              *)
+                printf 'error: unexpected crates.io API response for %s %s (HTTP %s); refusing to guess publication state\n' "${crate}" "${version}" "${status}" >&2
+                exit 1
+                ;;
+            esac
+          }
+
+          package_for_state() {
+            # package_for_state <crate> <ready:0|1>: full package when the
+            # crate's registry dependencies are already published,
+            # otherwise contents listing only.
+            if [ "$2" = "1" ]; then
+              cargo package --locked -p "$1"
+            else
+              cargo package --locked -p "$1" --list >/dev/null
+            fi
+          }
+
+          require_deps_published() {
+            # require_deps_published <crate> <dep...>: a published
+            # dependent whose dependencies are not is a
+            # dependency-inverted release state and must fail loudly.
+            local crate="$1"; shift
+            if [ "${states[${crate}]}" = "published" ]; then
+              local dep
+              for dep in "$@"; do
+                if [ "${states[${dep}]}" != "published" ]; then
+                  printf 'error: %s %s exists on crates.io but %s %s does not; this dependency-inverted release state is unexpected and must be investigated\n' "${crate}" "${version}" "${dep}" "${version}" >&2
+                  exit 1
+                fi
+              done
+            fi
+          }
+
+          # signal-ssg-core has no registry dependencies: always packageable.
+          cargo package --locked -p signal-ssg-core
+          classify signal-ssg-core
+
+          core_ready=0
+          [ "${states[signal-ssg-core]}" = "published" ] && core_ready=1
+          for lib in signal-ssg-markdown signal-ssg-render signal-ssg-generators; do
+            package_for_state "${lib}" "${core_ready}"
+            classify "${lib}"
+            require_deps_published "${lib}" signal-ssg-core
+          done
+
+          libs_ready=1
+          for dep in signal-ssg-core signal-ssg-markdown signal-ssg-render signal-ssg-generators; do
+            [ "${states[${dep}]}" = "published" ] || libs_ready=0
+          done
+          package_for_state signal-ssg "${libs_ready}"
+          classify signal-ssg
+          require_deps_published signal-ssg \
+            signal-ssg-core signal-ssg-markdown signal-ssg-render signal-ssg-generators
+
+          {
+            printf '### crates.io release plan for v%s\n\n' "${version}"
+            printf '| crate | state on crates.io | disposition |\n'
+            printf '|---|---|---|\n'
+            for crate in signal-ssg-core signal-ssg-markdown signal-ssg-render signal-ssg-generators signal-ssg; do
+              if [ "${states[${crate}]}" = "published" ]; then
+                printf '| %s | published | skip (already published, byte-identical) |\n' "${crate}"
+              else
+                printf '| %s | %s | publish |\n' "${crate}" "${states[${crate}]}"
+              fi
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish to crates.io (Trusted Publishing)
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Must match the environment name configured in the crates.io Trusted
+    # Publisher entry for every crate.
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # dtolnay/rust-toolchain stable
+        with:
+          toolchain: stable
+
+      - name: Authenticate to crates.io (OIDC exchange)
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # rust-lang/crates-io-auth-action v1.0.6
+        id: auth
+
+      # Publish in dependency order. Each crate is re-probed immediately
+      # before publishing (fresh checksum comparison), so the job stays
+      # correct on "re-run failed jobs" (where validate's classification
+      # can predate an earlier successful publish) and cannot race a
+      # version that appeared after validate. Skip requires the published
+      # artifact to be byte-identical to the locally packaged tag
+      # artifact. After each publication the job waits for the exact
+      # version in the Cargo sparse index: dependents resolve their
+      # dependencies from the index, so crates.io API visibility alone is
+      # not sufficient.
+      - name: Publish crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          ua='User-Agent: signal-release (GitHub Actions; https://github.com/whepper/signal-ssg)'
+          declare -A disposition
+
+          sparse_index_path() {
+            local crate="$1"
+            if [ "${#crate}" -ge 4 ]; then
+              printf '%s/%s/%s' "${crate:0:2}" "${crate:2:2}" "${crate}"
+            elif [ "${#crate}" -eq 3 ]; then
+              printf '3/%s/%s' "${crate:0:1}" "${crate}"
+            elif [ "${#crate}" -eq 2 ]; then
+              printf '2/%s' "${crate}"
+            else
+              printf '1/%s' "${crate}"
+            fi
+          }
+
+          wait_for_index() {
+            local crate="$1"
+            local index_url="https://index.crates.io/$(sparse_index_path "${crate}")"
+            # Bounded wait: 60 attempts x 5 s = 5 minutes.
+            for attempt in $(seq 1 60); do
+              local status
+              status=$(curl -sS -o /tmp/index-${crate}.ndjson -w '%{http_code}' -H "${ua}" "${index_url}") || status="network-error"
+              case "${status}" in
+                200)
+                  # Newline-delimited JSON: jq processes each entry
+                  # independently. Absence of the expected version is
+                  # retryable; a present-but-unusable entry (wrong name,
+                  # wrong version semantics are filtered, yanked, missing
+                  # checksum) is an immediate failure.
+                  if jq -e --arg name "${crate}" --arg v "${version}" '
+                      select(.name == $name and .vers == $v)
+                      | if (.yanked | tostring) != "false" then
+                          error("unusable: yanked=" + (.yanked | tostring))
+                        elif (.cksum // "" | length) == 0 then
+                          error("unusable: missing checksum")
+                        else
+                          .
+                        end' "/tmp/index-${crate}.ndjson" > "/tmp/index-${crate}-entry.json" 2> "/tmp/index-${crate}-err.txt"
+                  then
+                    printf '%s %s is visible in the Cargo sparse index (cksum %s)\n' \
+                      "${crate}" "${version}" "$(jq -r '.cksum' "/tmp/index-${crate}-entry.json")"
+                    return 0
+                  fi
+                  if [ -s "/tmp/index-${crate}-err.txt" ]; then
+                    printf 'error: unexpected sparse-index data for %s %s: %s\n' \
+                      "${crate}" "${version}" "$(tr '\n' ' ' < "/tmp/index-${crate}-err.txt")" >&2
+                    return 1
+                  fi
+                  printf '%s %s: not yet in the sparse index (attempt %s/60)\n' "${crate}" "${version}" "${attempt}"
+                  ;;
+                404)
+                  # The index file exists once a crate has any published
+                  # version; a miss right after publication is a propagation
+                  # delay and retryable.
+                  printf '%s %s: sparse index not yet serving the crate (attempt %s/60)\n' "${crate}" "${version}" "${attempt}"
+                  ;;
+                *)
+                  printf '%s %s: sparse-index fetch failed (HTTP %s, attempt %s/60)\n' "${crate}" "${version}" "${status}" "${attempt}"
+                  ;;
+              esac
+              sleep 5
+            done
+            printf 'error: %s %s did not appear in the Cargo sparse index (%s) within 5 minutes; dependents cannot be published against it\n' "${crate}" "${version}" "${index_url}" >&2
+            return 1
+          }
+
+          guard_and_publish() {
+            local crate="$1" status
+            status=$(curl -sS -o "/tmp/guard-${crate}.json" -w '%{http_code}' \
+              -H "${ua}" "https://crates.io/api/v1/crates/${crate}/${version}") || status="network-error"
+            case "${status}" in
+              404)
+                printf '%s %s: not visible -> publishing\n' "${crate}" "${version}"
+                cargo publish --locked -p "${crate}"
+                disposition["${crate}"]="published by this run"
+                wait_for_index "${crate}"
+                ;;
+              200)
+                local yanked remote_sum local_sum
+                yanked=$(jq -r '.version.yanked | tostring' "/tmp/guard-${crate}.json")
+                remote_sum=$(jq -r '.version.checksum // "unknown"' "/tmp/guard-${crate}.json")
+                cargo package --locked -p "${crate}"
+                local_sum=$(sha256sum "target/package/${crate}-${version}.crate" | awk '{print $1}')
+                if [ "${yanked}" != "false" ] || [ "${remote_sum}" != "${local_sum}" ]; then
+                  printf 'error: %s %s exists on crates.io in an unexpected state: yanked=%s, published sha256 %s vs tagged sha256 %s; refusing to skip or re-publish\n' \
+                    "${crate}" "${version}" "${yanked}" "${remote_sum}" "${local_sum}" >&2
+                  return 1
+                fi
+                printf '%s %s: already published byte-identical -> skipping\n' "${crate}" "${version}"
+                disposition["${crate}"]="already published (byte-identical); skipped"
+                ;;
+              *)
+                printf 'error: unexpected crates.io API response for %s %s (HTTP %s); refusing to guess publication state\n' "${crate}" "${version}" "${status}" >&2
+                return 1
+                ;;
+            esac
+          }
+
+          for crate in signal-ssg-core signal-ssg-markdown signal-ssg-render signal-ssg-generators signal-ssg; do
+            guard_and_publish "${crate}"
+          done
+
+          {
+            printf '### crates.io release %s complete\n\n' "${version}"
+            printf '| crate | disposition |\n'
+            printf '|---|---|\n'
+            for crate in signal-ssg-core signal-ssg-markdown signal-ssg-render signal-ssg-generators signal-ssg; do
+              printf '| %s | %s |\n' "${crate}" "${disposition[${crate}]}"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify release completeness
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          ua='User-Agent: signal-release (GitHub Actions; https://github.com/whepper/signal-ssg)'
+          check() {
+            local crate="$1" status
+            for _ in $(seq 1 24); do
+              status=$(curl -sS -o "/tmp/final-${crate}.json" -w '%{http_code}' -H "${ua}" \
+                "https://crates.io/api/v1/crates/${crate}/${version}") || status="network-error"
+              if [ "${status}" = "200" ]; then
+                printf '%s %s verified on crates.io (sha256 %s)\n' "${crate}" "${version}" \
+                  "$(jq -r '.version.checksum' "/tmp/final-${crate}.json")"
+                return 0
+              fi
+              sleep 5
+            done
+            printf 'error: %s %s is not visible on crates.io after the release (last HTTP %s)\n' "${crate}" "${version}" "${status}" >&2
+            return 1
+          }
+          for crate in signal-ssg-core signal-ssg-markdown signal-ssg-render signal-ssg-generators signal-ssg; do
+            check "${crate}"
+          done

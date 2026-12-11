@@ -122,12 +122,12 @@ normalized `RenderedBody`. Reference-style links, shortcut links, bare URLs,
 template-literal URLs, and raw HTML remain outside the structured model, just
 as they are for `signal check`.
 
-## Example: `fixtures/sample-site`
+## Example: `crates/signal-cli/tests/fixtures/sample-site`
 
-From the repository's real `fixtures/sample-site`, this command:
+From the repository's real `crates/signal-cli/tests/fixtures/sample-site`, this command:
 
 ```sh
-signal inspect --root fixtures/sample-site --format json /posts/alpha/
+signal inspect --root crates/signal-cli/tests/fixtures/sample-site --format json /posts/alpha/
 ```
 
 produces the following result (JSON whitespace is compacted here for

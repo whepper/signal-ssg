@@ -9,26 +9,24 @@ If you prefer reference material first, see [Concepts](../concepts/), [Configura
 
 ## Install
 
-Build the CLI from the Signal repository:
+Install Signal from crates.io (installs the `signal` binary), or build the
+CLI from the Signal repository:
 
 ```sh
+cargo install signal-ssg
+# ...or, from a repository checkout:
 cargo build --release
 ```
 
-The resulting binary is:
-
-```text
-target/release/signal
-```
-
-Confirm it works:
+The resulting binary is named `signal`: in `target/release/` for a repository
+build, or in `~/.cargo/bin/` for `cargo install`. Confirm it works:
 
 ```sh
-target/release/signal --version
+signal --version
 ```
 
 ```text
-signal 1.2.1
+signal 1.2.2
 ```
 
 ## Create a site

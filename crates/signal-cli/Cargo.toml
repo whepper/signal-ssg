@@ -1,10 +1,26 @@
 [package]
-name = "signal-cli"
+name = "signal-ssg"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "CLI, configuration loading, and build orchestration for Signal SSG"
+readme = "README.md"
+homepage = "https://whepper.github.io/signal-ssg/"
+documentation = "https://docs.rs/signal-ssg"
+keywords = ["cli", "markdown", "site-generator", "ssg", "static-site"]
+categories = ["command-line-utilities", "web-programming"]
+
+# Published-crate contents: the library, the `signal` binary, its bundled
+# fonts, and README/LICENSE. Integration tests under tests/*.rs are
+# repository-development testing (golden sites, documentation invariants
+# against workspace files) with no downstream value, so they stay in the
+# repository. tests/fixtures/ is retained: the library's own unit tests
+# build sites from those fixture inputs.
+exclude = ["tests/*.rs"]
+
+[package.metadata.docs.rs]
+toolchain = "stable"
 
 [[bin]]
 name = "signal"

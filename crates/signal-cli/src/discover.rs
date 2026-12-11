@@ -453,7 +453,7 @@ mod tests {
     fn fixture_sources_are_discoverable() {
         let fixture = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../fixtures/minimal-site/content"
+            "/tests/fixtures/minimal-site/content"
         );
         let found = discover_markdown_sources(Path::new(fixture)).expect("fixture discovers");
         assert!(
