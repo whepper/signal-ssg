@@ -68,8 +68,10 @@ crates.io, so the **first** version of each crate is published by hand from a
 local checkout, using a crates.io API token kept on your machine (never in
 the repository or CI secrets):
 
-1. Create an API token under crates.io → Account Settings → API Tokens, then
-   `cargo login`.
+1. Create an API token under crates.io → Account Settings → API Tokens with
+   the `publish-new` scope checked (a `publish-update`-only or
+   crate-restricted token fails with `403 Forbidden: this token does not
+   have the required permissions`), then `cargo login`.
 2. From a clean checkout of the release commit, publish in dependency order:
 
    ```sh
