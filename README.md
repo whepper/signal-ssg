@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/whepper/signal-ssg/actions/workflows/ci.yml/badge.svg)](https://github.com/whepper/signal-ssg/actions/workflows/ci.yml)
 
-> **1.2.2**
+> **1.2.3**
 
 Signal is a deterministic static site generator written in Rust.
 
@@ -162,10 +162,11 @@ files or body content.
 
 ## Current status
 
-Signal 1.2 is stable. The current release is **1.2.2**: this patch release is
-the first published to crates.io (`cargo install signal-ssg`, plus the
+Signal 1.2 is stable. The current release is **1.2.3**: this patch release
+fixes the Clippy 1.100 `needless_bool` failure in the serve watcher predicate
+and publishes the five `signal-ssg` crates (`cargo install signal-ssg`, plus
 `signal-ssg-core`, `signal-ssg-markdown`, `signal-ssg-render`, and
-`signal-ssg-generators` library crates) while preserving 1.x site
+`signal-ssg-generators`) through Trusted Publishing while preserving 1.x site
 configuration and CLI compatibility.
 
 Implemented today include Markdown ingestion, YAML/TOML front matter, collections, home and section pages, topics/taxonomy pages, RSS feeds (main, section, taxonomy label-index, and term), sitemap and robots.txt generation, a themed 404 page, search-index generation, related entries, template inheritance, deterministic manifests, hash-based incremental reuse, optional HTML output minification, opt-in Git-derived last-modified dates, first-class assets, deterministic image derivatives (WebP and AVIF) with responsive `srcset`/`<picture>` markup, generated Open Graph/Twitter social images, advisory asset and image diagnostics through `signal check` and `signal explain`, and hardened output/path handling.

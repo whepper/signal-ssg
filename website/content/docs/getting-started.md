@@ -26,7 +26,7 @@ signal --version
 ```
 
 ```text
-signal 1.2.2
+signal 1.2.3
 ```
 
 ## Create a site

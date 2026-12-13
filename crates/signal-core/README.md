@@ -10,7 +10,7 @@ Canonical immutable site model, identities, queries, and core diagnostics for [S
 
 ```toml
 [dependencies]
-signal-ssg-core = "1.2.2"
+signal-ssg-core = "1.2.3"
 ```
 
 ## Learn more

@@ -21,7 +21,7 @@ build, or in `~/.cargo/bin/` for `cargo install`.
 
 ### Release binaries
 
-Push a tag such as `v1.2.2` to publish prebuilt binaries to the repository's
+Push a tag such as `v1.2.3` to publish prebuilt binaries to the repository's
 [GitHub Releases page](https://github.com/whepper/signal-ssg/releases) and the
 `signal-ssg` crates to crates.io. See [Releasing](releasing.md) for the full
 release procedure. The release workflow provides archives for:

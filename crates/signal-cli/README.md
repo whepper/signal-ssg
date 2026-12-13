@@ -18,7 +18,7 @@ As a library dependency:
 
 ```toml
 [dependencies]
-signal-ssg = "1.2.2"
+signal-ssg = "1.2.3"
 ```
 
 ## Quick start

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+rust-version.workspace = true
 description = "Markdown and front-matter parsing with owned derived representation for Signal SSG (Comrak boundary)"
 readme = "README.md"
 homepage = "https://whepper.github.io/signal-ssg/"

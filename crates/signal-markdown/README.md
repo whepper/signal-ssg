@@ -10,7 +10,7 @@ Markdown and front-matter parsing with an owned derived representation for [Sign
 
 ```toml
 [dependencies]
-signal-ssg-markdown = "1.2.2"
+signal-ssg-markdown = "1.2.3"
 ```
 
 ## Learn more
